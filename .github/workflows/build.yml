@@ -1,0 +1,46 @@
+name: Build Windows EXE
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Build with PyInstaller
+        run: pyinstaller build.spec --noconfirm
+
+      - name: Assemble release folder
+        shell: pwsh
+        run: |
+          $release = "release/自动化报表"
+          New-Item -ItemType Directory -Force -Path $release
+          Copy-Item -Recurse -Force "dist/自动化报表/*" $release
+          foreach ($dir in @("raw_data", "analyze_data", "etl_data", "screenshot")) {
+            New-Item -ItemType Directory -Force -Path "$release/$dir" | Out-Null
+          }
+          Copy-Item -Force "email_list.xlsx" "$release/email_list.xlsx"
+
+      - name: Create zip
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "release/自动化报表" -DestinationPath "release/自动化报表-win.zip" -Force
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: 自动化报表-win
+          path: release/自动化报表-win.zip

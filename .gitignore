@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+dist/
+build/
+*.spec.bak
+
+# IDE
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Runtime data (keep folder structure via .gitkeep)
+raw_data/*
+!raw_data/.gitkeep
+analyze_data/*
+!analyze_data/.gitkeep
+etl_data/*
+!etl_data/.gitkeep
+screenshot/*
+!screenshot/.gitkeep
+
+# Release artifacts
+release/
