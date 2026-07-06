@@ -30,6 +30,7 @@ a = Analysis(
         'screenshot_6',
         'screenshot_7',
         'list_etl',
+        'sheet_row_utils',
     ],
     hookspath=[],
     hooksconfig={},

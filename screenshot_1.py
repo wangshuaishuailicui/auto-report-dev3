@@ -13,6 +13,7 @@ import time
 import os
 import numpy as np
 import list_etl
+import sheet_row_utils
 
 
 def excel_range_to_image_with_validation(excel_path, sheet_name, output_img):
@@ -27,6 +28,17 @@ def excel_range_to_image_with_validation(excel_path, sheet_name, output_img):
         sht = wb.sheets[sheet_name]
         sht.activate()
         time.sleep(3)  # 确保窗口渲染完成
+
+        layout = sheet_row_utils.find_member_ops_section_rows_xlwings(sht)
+        offline_row = layout["offline_row"]
+        online_row = layout["online_row"]
+        omni_row = layout["omni_row"]
+        offline_compare_rows = layout["offline_compare_rows"]
+        online_compare_rows = layout["online_compare_rows"]
+        print(
+            "会员运营指标布局识别成功："
+            f"线下=D{offline_row}, 线上=D{online_row}, 全渠道=D{omni_row}"
+        )
 
         # -------------------------- 格式化工具函数 --------------------------
         def safe_round_int(val):
@@ -107,11 +119,17 @@ def excel_range_to_image_with_validation(excel_path, sheet_name, output_img):
             return unchanged_b_vals, changed_b_vals
 
         # ---------- 执行H列对比 ----------
-        print("=== 第一组对比：H3-H12 vs H13 ===")
-        h1_unchanged, h1_changed = compare_h_column(sht, range(3, 13), 13, "H3-H12 vs H13")
+        print(f"=== 第一组对比：H{offline_compare_rows.start}-H{offline_compare_rows.stop - 1} vs H{offline_row} ===")
+        h1_unchanged, h1_changed = compare_h_column(
+            sht, offline_compare_rows, offline_row,
+            f"H{offline_compare_rows.start}-H{offline_compare_rows.stop - 1} vs H{offline_row}"
+        )
 
-        print("\n=== 第二组对比：H14-H18 vs H19 ===")
-        h2_unchanged, h2_changed = compare_h_column(sht, range(14, 19), 19, "H14-H18 vs H19")
+        print(f"\n=== 第二组对比：H{online_compare_rows.start}-H{online_compare_rows.stop - 1} vs H{online_row} ===")
+        h2_unchanged, h2_changed = compare_h_column(
+            sht, online_compare_rows, online_row,
+            f"H{online_compare_rows.start}-H{online_compare_rows.stop - 1} vs H{online_row}"
+        )
 
         # 按要求命名标红列表
         region_list_gmv_total_offline = h1_changed
@@ -123,16 +141,15 @@ def excel_range_to_image_with_validation(excel_path, sheet_name, output_img):
 
         # -------------------------- 读取指定单元格值并格式化 --------------------------
         # 整数类型（四舍五入）：E13、G13、E19、G19
-        gmv_num_total_offline_e13 = safe_round_int(sht.range('E13').value)
-        gmv_num_member_offline_g13 = safe_round_int(sht.range('G13').value)
-        gmv_num_total_online_e19 = safe_round_int(sht.range('E19').value)
-        gmv_num_member_online_g19 = safe_round_int(sht.range('G19').value)
+        gmv_num_total_offline_e13 = safe_round_int(sht.range(f'E{offline_row}').value)
+        gmv_num_member_offline_g13 = safe_round_int(sht.range(f'G{offline_row}').value)
+        gmv_num_total_online_e19 = safe_round_int(sht.range(f'E{online_row}').value)
+        gmv_num_member_online_g19 = safe_round_int(sht.range(f'G{online_row}').value)
 
-        # 百分比类型（还原Excel显示格式）：F13、H13、F19、H19
-        gmv_num_total_ratio_offline_f13 = safe_format_percent(sht.range('F13').value)
-        gmv_num_member_ratio_offline_h13 = safe_format_percent(sht.range('H13').value)
-        gmv_num_total_ratio_online_f19 = safe_format_percent(sht.range('F19').value)
-        gmv_num_member_ratio_online_h19 = safe_format_percent(sht.range('H19').value)
+        gmv_num_total_ratio_offline_f13 = safe_format_percent(sht.range(f'F{offline_row}').value)
+        gmv_num_member_ratio_offline_h13 = safe_format_percent(sht.range(f'H{offline_row}').value)
+        gmv_num_total_ratio_online_f19 = safe_format_percent(sht.range(f'F{online_row}').value)
+        gmv_num_member_ratio_online_h19 = safe_format_percent(sht.range(f'H{online_row}').value)
 
         # -------------------------- 打印格式化后的值 --------------------------
         print("\n📋 最终输出（与Excel显示格式一致）：")
@@ -208,7 +225,7 @@ def excel_range_to_image_with_validation(excel_path, sheet_name, output_img):
 
         # ---------- 执行截图（A1:N21 区域，即A1、A21、N21、N1围成的区域）----------
         print("\n📸 开始截取图片...")
-        img = capture_range(sht, "A1:N20")  # 目标截图区域
+        img = capture_range(sht, f"A1:N{omni_row}")
 
         # 保存截图
         img.save(
@@ -233,9 +250,7 @@ def excel_range_to_image_with_validation(excel_path, sheet_name, output_img):
         print(f"\n❌ 错误: {e}")
         import traceback
         traceback.print_exc()
-        # 异常返回默认值，保证返回长度一致
-        default_percent = "0%"
-        return (0, default_percent, 0, default_percent, 0, default_percent, 0, default_percent, "", "")
+        raise
     finally:
         # 确保Excel进程正确关闭
         if app:

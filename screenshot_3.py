@@ -10,6 +10,7 @@ from PIL import ImageGrab
 import time
 import os
 import list_etl
+import sheet_row_utils
 
 
 def get_all_analysis_data(excel_path, sheet_name):
@@ -27,10 +28,19 @@ def get_all_analysis_data(excel_path, sheet_name):
         wb = app.books.open(os.path.abspath(excel_path))
         sht = wb.sheets[sheet_name]
 
-        # ---------------------- 1. 表头验证 ----------------------
+        layout = sheet_row_utils.find_member_ops_section_rows_xlwings(sht)
+        offline_row = layout["offline_row"]
+        online_row = layout["online_row"]
+        omni_row = layout["omni_row"]
+        offline_compare_rows = layout["offline_compare_rows"]
+        online_compare_rows = layout["online_compare_rows"]
+        print(
+            "耀黑钻分析布局识别成功："
+            f"线下=D{offline_row}, 线上=D{online_row}, 全渠道=D{omni_row}"
+        )
+
         validate_rules = {
             'F2': "消费人数同比",
-            'D13': "线下",
             'R2': "件单价同比",
             'H2': "销售额同比"
         }
@@ -80,91 +90,74 @@ def get_all_analysis_data(excel_path, sheet_name):
             else:
                 return int(round(val_float))  # 普通数值取整（如1234.6→1235）
 
-        # ---------------------- 3. 第一组对比：H3-H12 vs H13（B列值）（核心修改：范围扩展到H12） ----------------------
-        # 基准值：H13（先验证基准值有效性）
-        h13_base = to_float_safe(sht.range('H13').value)
-        if h13_base is None:
-            raise ValueError("对比基准值H13无法转换为数字（空值/非数值格式）")
+        h_offline_base = to_float_safe(sht.range(f'H{offline_row}').value)
+        if h_offline_base is None:
+            raise ValueError(f"对比基准值H{offline_row}无法转换为数字（空值/非数值格式）")
 
-        # 初始化B列值列表（严格对应命名要求）
-        gmv_ttl_offline_original_list = []  # H3-H12 > H13 → 保持原色的B列值
-        gmv_ttl_offline_red_list = []  # H3-H12 ≤ H13 → 标红的B列值
+        gmv_ttl_offline_original_list = []
+        gmv_ttl_offline_red_list = []
 
-        # 修改1：range(3,13) → 遍历H3到H12行（range左闭右开，3-13对应3-12行）
-        for row in range(3, 13):
+        for row in offline_compare_rows:
             h_cell_addr = f'H{row}'
             h_cell_val = to_float_safe(sht.range(h_cell_addr).value)
 
-            # 修改2：增强跳过逻辑 → 无有效数值直接跳过，打印提示（便于调试）
             if h_cell_val is None:
                 print(f"ℹ️  跳过单元格{h_cell_addr}：无有效数值（值为：{sht.range(h_cell_addr).value}）")
                 continue
 
-                # 获取对应行的B列值（核心：仅收集B列值）
             b_col_val = sht.range(f'B{row}').value
             h_cell = sht.range(h_cell_addr)
 
-            if h_cell_val <= h13_base:
-                h_cell.font.color = (255, 0, 0)  # 标红
+            if h_cell_val <= h_offline_base:
+                h_cell.font.color = (255, 0, 0)
                 gmv_ttl_offline_red_list.append(b_col_val)
             else:
                 gmv_ttl_offline_original_list.append(b_col_val)
 
-        # ---------------------- 4. 第二组对比：H14-H17 vs H18（B列值）（增强跳过逻辑） ----------------------
-        # 基准值：H18（验证有效性）
-        h18_base = to_float_safe(sht.range('H18').value)
-        if h18_base is None:
-            raise ValueError("对比基准值H18无法转换为数字（空值/非数值格式）")
+        h_online_base = to_float_safe(sht.range(f'H{online_row}').value)
+        if h_online_base is None:
+            raise ValueError(f"对比基准值H{online_row}无法转换为数字（空值/非数值格式）")
 
-        # 初始化B列值列表（严格对应命名要求）
-        gmv_ttl_online_original_list = []  # H14-H17 > H18 → 保持原色的B列值
-        gmv_ttl_online_red_list = []  # H14-H17 ≤ H18 → 标红的B列值
+        gmv_ttl_online_original_list = []
+        gmv_ttl_online_red_list = []
 
-        for row in range(14, 18):  # 遍历H14到H17行
+        for row in online_compare_rows:
             h_cell_addr = f'H{row}'
             h_cell_val = to_float_safe(sht.range(h_cell_addr).value)
 
-            # 增强跳过逻辑 → 无有效数值直接跳过
             if h_cell_val is None:
                 print(f"ℹ️  跳过单元格{h_cell_addr}：无有效数值（值为：{sht.range(h_cell_addr).value}）")
                 continue
 
-                # 获取对应行的B列值（核心：仅收集B列值）
             b_col_val = sht.range(f'B{row}').value
             h_cell = sht.range(h_cell_addr)
 
-            if h_cell_val <= h18_base:
-                h_cell.font.color = (255, 0, 0)  # 标红
+            if h_cell_val <= h_online_base:
+                h_cell.font.color = (255, 0, 0)
                 gmv_ttl_online_red_list.append(b_col_val)
             else:
                 gmv_ttl_online_original_list.append(b_col_val)
 
-        # ---------------------- 5. 格式化指定单元格值（专属命名） ----------------------
         formatted_named_values = {
-            # 线下相关（E13/F13/G13/H13/J13）
-            "num_user_offline_e13": format_numeric(sht.range('E13').value),
-            "num_user_offline_ratio_f13": format_numeric(sht.range('F13').value, is_ratio=True),
-            "num_gmv_offline_g13": format_numeric(sht.range('G13').value),
-            "num_gmv_offline_ratio_h13": format_numeric(sht.range('H13').value, is_ratio=True),
-            "num_avg_spend_offline_ratio_j13": format_numeric(sht.range('J13').value, is_ratio=True),
-            # 线上相关（E18/F18/G18/H18/J18）
-            "num_user_online_e19": format_numeric(sht.range('E18').value),
-            "num_user_online_ratio_f19": format_numeric(sht.range('F18').value, is_ratio=True),
-            "num_gmv_online_g19": format_numeric(sht.range('G18').value),
-            "num_gmv_online_ratio_h19": format_numeric(sht.range('H18').value, is_ratio=True),
-            "num_avg_spend_online_ratio_j19": format_numeric(sht.range('J18').value, is_ratio=True)
+            "num_user_offline_e13": format_numeric(sht.range(f'E{offline_row}').value),
+            "num_user_offline_ratio_f13": format_numeric(sht.range(f'F{offline_row}').value, is_ratio=True),
+            "num_gmv_offline_g13": format_numeric(sht.range(f'G{offline_row}').value),
+            "num_gmv_offline_ratio_h13": format_numeric(sht.range(f'H{offline_row}').value, is_ratio=True),
+            "num_avg_spend_offline_ratio_j13": format_numeric(sht.range(f'J{offline_row}').value, is_ratio=True),
+            "num_user_online_e19": format_numeric(sht.range(f'E{online_row}').value),
+            "num_user_online_ratio_f19": format_numeric(sht.range(f'F{online_row}').value, is_ratio=True),
+            "num_gmv_online_g19": format_numeric(sht.range(f'G{online_row}').value),
+            "num_gmv_online_ratio_h19": format_numeric(sht.range(f'H{online_row}').value, is_ratio=True),
+            "num_avg_spend_online_ratio_j19": format_numeric(sht.range(f'J{online_row}').value, is_ratio=True)
         }
 
-        # ---------------------- 6. 整理返回结果 ----------------------
         return {
-            # B列对比列表（严格按要求命名）
             "gmv_ttl_offline_original_list": gmv_ttl_offline_original_list,
             "gmv_ttl_offline_red_list": gmv_ttl_offline_red_list,
             "gmv_ttl_online_original_list": gmv_ttl_online_original_list,
             "gmv_ttl_online_red_list": gmv_ttl_online_red_list,
-            # 格式化后专属命名的数值
             "formatted_named_values": formatted_named_values,
-            # Excel对象（供截图使用）
+            "omni_row": omni_row,
             "sht": sht,
             "app": app,
             "wb": wb
@@ -226,7 +219,8 @@ def screenshot_value_3(excel_file_path, sheet_name, screenshot_putout):
         capture_excel_area(
             sht=analysis_result["sht"],
             app=analysis_result["app"],
-            output_img=screenshot_putout
+            output_img=screenshot_putout,
+            capture_range=f"A1:R{analysis_result['omni_row']}"
         )
 
         # 3. 统一打印所有结果（仅在main函数中输出）
@@ -278,8 +272,7 @@ def screenshot_value_3(excel_file_path, sheet_name, screenshot_putout):
 
     except Exception as e:
         print(f"\n❌ 执行出错：{str(e)}")
-        # 异常时返回空值，避免调用方报错
-        return tuple(["无有效数值"] * 12)
+        raise
     finally:
         # 最终确保Excel进程关闭（无论成功/失败）
         if analysis_result.get("wb"):

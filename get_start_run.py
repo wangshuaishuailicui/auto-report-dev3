@@ -29,7 +29,7 @@ def run():
 
      #这一步是爬虫爬取数据，现在缺失，暂时没有
 
-     print("数据下载完毕，开始处理数据")
+     print("开始处理 raw_data 中的 Excel 数据")
      result_mark = get_data_etl.data_etl_total()
      if result_mark ==1:
          print("数据处理完毕，开始分析数据")
@@ -37,6 +37,10 @@ def run():
          print("数据处理过程遇到部分问题，程序执行停止")
          sys.exit(0)
      data = get_data_from_excel.data_from_excel()
+     if not data:
+         print("数据分析失败，程序执行停止")
+         sys.exit(0)
+
      print("所有的数据获取成功，现在进入组装邮件阶段")
      result_mark = get_send_mail_test_test.send_combined_email(data)
      if result_mark == 1:

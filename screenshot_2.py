@@ -4,6 +4,7 @@ import time
 import os
 # 注意：确保list_etl模块存在且etl_list_to_text函数可用
 import list_etl
+import sheet_row_utils
 
 
 def excel_range_to_image_with_validation(excel_path, sheet_name, output_img):
@@ -19,8 +20,22 @@ def excel_range_to_image_with_validation(excel_path, sheet_name, output_img):
         sht.activate()
         time.sleep(1)
 
-        # ---------- 预设配置：指定为float格式的单元格列表 ----------
-        FLOAT_CELLS = ['U13', 'AE13', 'U19', 'P13', 'AC13', 'P19', 'AC19', 'AE19']
+        layout = sheet_row_utils.find_member_ops_section_rows_xlwings(sht)
+        offline_row = layout["offline_row"]
+        online_row = layout["online_row"]
+        omni_row = layout["omni_row"]
+        offline_compare_rows = layout["offline_compare_rows"]
+        online_compare_rows = layout["online_compare_rows"]
+        print(
+            "会员运营指标布局识别成功："
+            f"线下=D{offline_row}, 线上=D{online_row}, 全渠道=D{omni_row}"
+        )
+
+        FLOAT_CELLS = [
+            f'U{offline_row}', f'AE{offline_row}', f'U{online_row}',
+            f'P{offline_row}', f'AC{offline_row}', f'P{online_row}',
+            f'AC{online_row}', f'AE{online_row}',
+        ]
 
         # ---------- 精准格式化函数（按预设列表区分） ----------
         def format_numeric_value(val, cell_addr=None):
@@ -136,24 +151,44 @@ def excel_range_to_image_with_validation(excel_path, sheet_name, output_img):
 
         # ---------- 执行列对比（核心修改：对比范围改为3-13行） ----------
         print("=== R列对比 ===")
-        # 修改1：range(3,14) → 3-13行（range左闭右开特性）
-        r1_unchanged, r1_changed = compare_column(sht, 'R', range(3, 13), 13, "R3-R12 vs R13")
-        r2_unchanged, r2_changed = compare_column(sht, 'R', range(14, 19), 19, "R14-R18 vs R19")
+        r1_unchanged, r1_changed = compare_column(
+            sht, 'R', offline_compare_rows, offline_row,
+            f"R{offline_compare_rows.start}-R{offline_compare_rows.stop - 1} vs R{offline_row}"
+        )
+        r2_unchanged, r2_changed = compare_column(
+            sht, 'R', online_compare_rows, online_row,
+            f"R{online_compare_rows.start}-R{online_compare_rows.stop - 1} vs R{online_row}"
+        )
 
         print("\n=== V列对比 ===")
-        # 修改2：V列对比范围改为3-13行
-        v1_unchanged, v1_changed = compare_column(sht, 'V', range(3, 13), 13, "V3-V12 vs V13")
-        v2_unchanged, v2_changed = compare_column(sht, 'V', range(14, 19), 19, "V14-V18 vs V19")
+        v1_unchanged, v1_changed = compare_column(
+            sht, 'V', offline_compare_rows, offline_row,
+            f"V{offline_compare_rows.start}-V{offline_compare_rows.stop - 1} vs V{offline_row}"
+        )
+        v2_unchanged, v2_changed = compare_column(
+            sht, 'V', online_compare_rows, online_row,
+            f"V{online_compare_rows.start}-V{online_compare_rows.stop - 1} vs V{online_row}"
+        )
 
         print("\n=== AD列对比 ===")
-        # 修改3：AD列对比范围改为3-13行
-        ad1_unchanged, ad1_changed = compare_column(sht, 'AD', range(3, 13), 13, "AD3-AD12 vs AD13")
-        ad2_unchanged, ad2_changed = compare_column(sht, 'AD', range(14, 19), 19, "AD14-AD18 vs AD19")
+        ad1_unchanged, ad1_changed = compare_column(
+            sht, 'AD', offline_compare_rows, offline_row,
+            f"AD{offline_compare_rows.start}-AD{offline_compare_rows.stop - 1} vs AD{offline_row}"
+        )
+        ad2_unchanged, ad2_changed = compare_column(
+            sht, 'AD', online_compare_rows, online_row,
+            f"AD{online_compare_rows.start}-AD{online_compare_rows.stop - 1} vs AD{online_row}"
+        )
 
         print("\n=== AF列对比 ===")
-        # 修改4：AF列对比范围改为3-13行
-        af1_unchanged, af1_changed = compare_column(sht, 'AF', range(3, 13), 13, "AF3-AF12 vs AF13")
-        af2_unchanged, af2_changed = compare_column(sht, 'AF', range(14, 19), 19, "AF14-AF18 vs AF19")
+        af1_unchanged, af1_changed = compare_column(
+            sht, 'AF', offline_compare_rows, offline_row,
+            f"AF{offline_compare_rows.start}-AF{offline_compare_rows.stop - 1} vs AF{offline_row}"
+        )
+        af2_unchanged, af2_changed = compare_column(
+            sht, 'AF', online_compare_rows, online_row,
+            f"AF{online_compare_rows.start}-AF{online_compare_rows.stop - 1} vs AF{online_row}"
+        )
 
         # ---------- 标红列表重命名（全小写，按要求自定义命名） ----------
         region_list_gmv_new_member_offline = v1_changed  # V3-V12 vs V13 标红项
@@ -163,29 +198,22 @@ def excel_range_to_image_with_validation(excel_path, sheet_name, output_img):
 
         # ---------- 指定单元格值赋值（全小写自定义变量名） ----------
         # 线下新会员相关
-        gmv_new_member_offline_u13 = format_numeric_value(sht.range('U13').value, 'U13')
-        gmv_new_member_offline_ratio_v13 = format_numeric_value(sht.range('V13').value, 'V13')
-        # 线下老会员相关
-        gmv_old_member_offline_ae13 = format_numeric_value(sht.range('AE13').value, 'AE13')
-        gmv_old_member_offline_ratio_af13 = format_numeric_value(sht.range('AF13').value, 'AF13')
-        # 线上新会员相关
-        gmv_new_member_online_u19 = format_numeric_value(sht.range('U19').value, 'U19')
-        gmv_new_member_online_ratio_v19 = format_numeric_value(sht.range('V19').value, 'V19')
-        # 线上老会员相关
-        gmv_old_member_online_ae19 = format_numeric_value(sht.range('AE19').value, 'AE19')
-        gmv_old_member_online_ratio_af19 = format_numeric_value(sht.range('AF19').value, 'AF19')
-        # 线下新用户相关
-        user_new_offline_p13 = format_numeric_value(sht.range('P13').value, 'P13')
-        user_new_offline_ratio_r13 = format_numeric_value(sht.range('R13').value, 'R13')
-        # 线下老用户相关
-        user_old_offline_ac13 = format_numeric_value(sht.range('AC13').value, 'AC13')
-        user_old_offline_ratio_ad13 = format_numeric_value(sht.range('AD13').value, 'AD13')
-        # 线上新用户相关
-        user_new_online_p19 = format_numeric_value(sht.range('P19').value, 'P19')
-        user_new_online_ratio_r19 = format_numeric_value(sht.range('R19').value, 'R19')
-        # 线上老用户相关
-        user_old_online_ac19 = format_numeric_value(sht.range('AC19').value, 'AC19')
-        user_old_online_ratio_ad19 = format_numeric_value(sht.range('AD19').value, 'AD19')
+        gmv_new_member_offline_u13 = format_numeric_value(sht.range(f'U{offline_row}').value, f'U{offline_row}')
+        gmv_new_member_offline_ratio_v13 = format_numeric_value(sht.range(f'V{offline_row}').value, f'V{offline_row}')
+        gmv_old_member_offline_ae13 = format_numeric_value(sht.range(f'AE{offline_row}').value, f'AE{offline_row}')
+        gmv_old_member_offline_ratio_af13 = format_numeric_value(sht.range(f'AF{offline_row}').value, f'AF{offline_row}')
+        gmv_new_member_online_u19 = format_numeric_value(sht.range(f'U{online_row}').value, f'U{online_row}')
+        gmv_new_member_online_ratio_v19 = format_numeric_value(sht.range(f'V{online_row}').value, f'V{online_row}')
+        gmv_old_member_online_ae19 = format_numeric_value(sht.range(f'AE{online_row}').value, f'AE{online_row}')
+        gmv_old_member_online_ratio_af19 = format_numeric_value(sht.range(f'AF{online_row}').value, f'AF{online_row}')
+        user_new_offline_p13 = format_numeric_value(sht.range(f'P{offline_row}').value, f'P{offline_row}')
+        user_new_offline_ratio_r13 = format_numeric_value(sht.range(f'R{offline_row}').value, f'R{offline_row}')
+        user_old_offline_ac13 = format_numeric_value(sht.range(f'AC{offline_row}').value, f'AC{offline_row}')
+        user_old_offline_ratio_ad13 = format_numeric_value(sht.range(f'AD{offline_row}').value, f'AD{offline_row}')
+        user_new_online_p19 = format_numeric_value(sht.range(f'P{online_row}').value, f'P{online_row}')
+        user_new_online_ratio_r19 = format_numeric_value(sht.range(f'R{online_row}').value, f'R{online_row}')
+        user_old_online_ac19 = format_numeric_value(sht.range(f'AC{online_row}').value, f'AC{online_row}')
+        user_old_online_ratio_ad19 = format_numeric_value(sht.range(f'AD{online_row}').value, f'AD{online_row}')
 
         # ---------- 逐个打印全小写的自定义变量（非循环） ----------
         print("\n📋 自定义命名的单元格值（全小写）：")
@@ -245,8 +273,8 @@ def excel_range_to_image_with_validation(excel_path, sheet_name, output_img):
 
         # ---------- 执行截图与拼接 ----------
         print("\n📸 开始截取图片...")
-        img1 = capture_range(sht, "A1:D20")
-        img2 = capture_range(sht, "O1:AL20")
+        img1 = capture_range(sht, f"A1:D{omni_row}")
+        img2 = capture_range(sht, f"O1:AL{omni_row}")
 
         new_width = img1.width + img2.width
         new_height = max(img1.height, img2.height)
@@ -287,8 +315,7 @@ def excel_range_to_image_with_validation(excel_path, sheet_name, output_img):
         print(f"\n❌ 错误: {e}")
         import traceback
         traceback.print_exc()
-        # 异常时返回空值，避免调用方报错
-        return tuple([""] * 20)
+        raise
     finally:
         # 确保Excel进程正确关闭
         if wb:

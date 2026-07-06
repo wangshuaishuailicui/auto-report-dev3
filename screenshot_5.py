@@ -11,6 +11,7 @@ import time
 import os
 # 保留你原有的list_etl模块引用
 import list_etl
+import sheet_row_utils
 
 
 def excel_range_to_image_with_validation(excel_path, sheet_name, output_img):
@@ -24,7 +25,18 @@ def excel_range_to_image_with_validation(excel_path, sheet_name, output_img):
         wb = app.books.open(os.path.abspath(excel_path))
         sht = wb.sheets[sheet_name]
         sht.activate()
-        time.sleep(3)  # 确保窗口渲染完成
+        time.sleep(3)
+
+        layout = sheet_row_utils.find_member_ops_section_rows_xlwings(sht)
+        offline_row = layout["offline_row"]
+        online_row = layout["online_row"]
+        omni_row = layout["omni_row"]
+        offline_compare_rows = layout["offline_compare_rows"]
+        online_compare_rows = layout["online_compare_rows"]
+        print(
+            "耀黑钻分析布局识别成功："
+            f"线下=D{offline_row}, 线上=D{online_row}, 全渠道=D{omni_row}"
+        )
 
         # -------------------------- 格式化函数 --------------------------
         def safe_round_int(val):
@@ -104,11 +116,17 @@ def excel_range_to_image_with_validation(excel_path, sheet_name, output_img):
             return unchanged_b_vals, changed_b_vals
 
         # ---------- 执行AJ列对比 ----------
-        print("=== 第一组对比：AJ3-AJ12 vs AJ13 ===")
-        aj1_unchanged, aj1_changed = compare_aj_column(sht, range(3, 13), 13, "AJ3-AJ12 vs AJ13")
+        print(f"=== 第一组对比：AJ{offline_compare_rows.start}-AJ{offline_compare_rows.stop - 1} vs AJ{offline_row} ===")
+        aj1_unchanged, aj1_changed = compare_aj_column(
+            sht, offline_compare_rows, offline_row,
+            f"AJ{offline_compare_rows.start}-AJ{offline_compare_rows.stop - 1} vs AJ{offline_row}"
+        )
 
-        print("\n=== 第二组对比：AJ14-AJ17 vs AJ18 ===")
-        aj2_unchanged, aj2_changed = compare_aj_column(sht, range(14, 18), 18, "AJ14-AJ17 vs AJ18")
+        print(f"\n=== 第二组对比：AJ{online_compare_rows.start}-AJ{online_compare_rows.stop - 1} vs AJ{online_row} ===")
+        aj2_unchanged, aj2_changed = compare_aj_column(
+            sht, online_compare_rows, online_row,
+            f"AJ{online_compare_rows.start}-AJ{online_compare_rows.stop - 1} vs AJ{online_row}"
+        )
 
         # 按要求命名标红列表
         region_list_gmv_black_offline = aj1_changed
@@ -120,18 +138,17 @@ def excel_range_to_image_with_validation(excel_path, sheet_name, output_img):
 
         # -------------------------- 读取指定单元格值并格式化 --------------------------
         # 整数类型（四舍五入）
-        user_num_black_offline_ag13 = safe_round_int(sht.range('AG13').value)
-        gmv_num_black_offline_ai13 = safe_round_int(sht.range('AI13').value)
-        user_num_black_online_ag19 = safe_round_int(sht.range('AG18').value)
-        gmv_num_black_online_ai19 = safe_round_int(sht.range('AI18').value)
+        user_num_black_offline_ag13 = safe_round_int(sht.range(f'AG{offline_row}').value)
+        gmv_num_black_offline_ai13 = safe_round_int(sht.range(f'AI{offline_row}').value)
+        user_num_black_online_ag19 = safe_round_int(sht.range(f'AG{online_row}').value)
+        gmv_num_black_online_ai19 = safe_round_int(sht.range(f'AI{online_row}').value)
 
-        # 百分比类型（还原格式）
-        user_num_black_ratio_offline_ah13 = safe_format_percent(sht.range('AH13').value)
-        gmv_num_black_ratio_offline_aj13 = safe_format_percent(sht.range('AJ13').value)
-        gmv_avg_spend_black_ratio_offline_al13 = safe_format_percent(sht.range('AL13').value)
-        user_num_black_ratio_online_ah19 = safe_format_percent(sht.range('AH18').value)
-        gmv_num_black_ratio_online_aj19 = safe_format_percent(sht.range('AJ18').value)
-        gmv_avg_spend_black_ratio_offline_al19 = safe_format_percent(sht.range('AL18').value)
+        user_num_black_ratio_offline_ah13 = safe_format_percent(sht.range(f'AH{offline_row}').value)
+        gmv_num_black_ratio_offline_aj13 = safe_format_percent(sht.range(f'AJ{offline_row}').value)
+        gmv_avg_spend_black_ratio_offline_al13 = safe_format_percent(sht.range(f'AL{offline_row}').value)
+        user_num_black_ratio_online_ah19 = safe_format_percent(sht.range(f'AH{online_row}').value)
+        gmv_num_black_ratio_online_aj19 = safe_format_percent(sht.range(f'AJ{online_row}').value)
+        gmv_avg_spend_black_ratio_offline_al19 = safe_format_percent(sht.range(f'AL{online_row}').value)
 
         # -------------------------- 打印格式化后的值 --------------------------
         print("\n📋 最终输出（完全跟Excel显示一致）：")
@@ -210,8 +227,8 @@ def excel_range_to_image_with_validation(excel_path, sheet_name, output_img):
 
         # ---------- 执行截图（新区域：A1:D20 和 AG1:AT20）----------
         print("\n📸 开始截取图片...")
-        img1 = capture_range(sht, "A1:D19")  # 第一个截图区域
-        img2 = capture_range(sht, "AG1:AT19")  # 第二个截图区域
+        img1 = capture_range(sht, f"A1:D{omni_row}")
+        img2 = capture_range(sht, f"AG1:AT{omni_row}")
 
         # 拼接图片
         new_width = img1.width + img2.width
@@ -242,8 +259,7 @@ def excel_range_to_image_with_validation(excel_path, sheet_name, output_img):
         print(f"\n❌ 错误: {e}")
         import traceback
         traceback.print_exc()
-        # 异常返回默认值，保证返回长度一致
-        return (0, "0%", 0, "0%", "0%", 0, "0%", 0, "0%", "", "")
+        raise
     finally:
         # 确保Excel进程正确关闭
         if app:

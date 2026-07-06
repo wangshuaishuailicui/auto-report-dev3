@@ -19,6 +19,7 @@ import os
 import numpy as np  # 提前导入，避免截图校验时导入报错
 # 保留你原有的list_etl模块引用
 import list_etl
+import sheet_row_utils
 
 
 def excel_range_to_image_with_validation(excel_path, sheet_name, output_img):
@@ -32,7 +33,18 @@ def excel_range_to_image_with_validation(excel_path, sheet_name, output_img):
         wb = app.books.open(os.path.abspath(excel_path))
         sht = wb.sheets[sheet_name]
         sht.activate()
-        time.sleep(3)  # 确保窗口渲染完成
+        time.sleep(3)
+
+        layout = sheet_row_utils.find_member_ops_section_rows_xlwings(sht)
+        offline_row = layout["offline_row"]
+        online_row = layout["online_row"]
+        omni_row = layout["omni_row"]
+        offline_compare_rows = layout["offline_compare_rows"]
+        online_compare_rows = layout["online_compare_rows"]
+        print(
+            "耀黑钻分析布局识别成功："
+            f"线下=D{offline_row}, 线上=D{online_row}, 全渠道=D{omni_row}"
+        )
 
         # -------------------------- 格式化函数 --------------------------
         def safe_round_int(val):
@@ -112,11 +124,17 @@ def excel_range_to_image_with_validation(excel_path, sheet_name, output_img):
             return unchanged_b_vals, changed_b_vals
 
         # ---------- 执行AX列对比 ----------
-        print("=== 第一组对比：AX3-AX12 vs AX13 ===")
-        ax1_unchanged, ax1_changed = compare_ax_column(sht, range(3, 13), 13, "AX3-AX12 vs AX13")
+        print(f"=== 第一组对比：AX{offline_compare_rows.start}-AX{offline_compare_rows.stop - 1} vs AX{offline_row} ===")
+        ax1_unchanged, ax1_changed = compare_ax_column(
+            sht, offline_compare_rows, offline_row,
+            f"AX{offline_compare_rows.start}-AX{offline_compare_rows.stop - 1} vs AX{offline_row}"
+        )
 
-        print("\n=== 第二组对比：AX14-AX17 vs AX18 ===")
-        ax2_unchanged, ax2_changed = compare_ax_column(sht, range(14, 18), 18, "AX14-AX17 vs AX18")
+        print(f"\n=== 第二组对比：AX{online_compare_rows.start}-AX{online_compare_rows.stop - 1} vs AX{online_row} ===")
+        ax2_unchanged, ax2_changed = compare_ax_column(
+            sht, online_compare_rows, online_row,
+            f"AX{online_compare_rows.start}-AX{online_compare_rows.stop - 1} vs AX{online_row}"
+        )
 
         # 按要求命名标红列表
         region_list_gmv_diamond_offline = ax1_changed
@@ -128,18 +146,17 @@ def excel_range_to_image_with_validation(excel_path, sheet_name, output_img):
 
         # -------------------------- 读取指定单元格值并格式化 --------------------------
         # 整数类型（四舍五入）：AU13、AW13、AU18、AW18
-        user_num_diamond_offline_au13 = safe_round_int(sht.range('AU13').value)
-        gmv_num_diamond_offline_aw13 = safe_round_int(sht.range('AW13').value)
-        user_num_diamond_online_au19 = safe_round_int(sht.range('AU18').value)
-        gmv_num_diamond_online_aw19 = safe_round_int(sht.range('AW18').value)
+        user_num_diamond_offline_au13 = safe_round_int(sht.range(f'AU{offline_row}').value)
+        gmv_num_diamond_offline_aw13 = safe_round_int(sht.range(f'AW{offline_row}').value)
+        user_num_diamond_online_au19 = safe_round_int(sht.range(f'AU{online_row}').value)
+        gmv_num_diamond_online_aw19 = safe_round_int(sht.range(f'AW{online_row}').value)
 
-        # 百分比类型（还原格式）
-        user_num_diamond_ratio_offline_av13 = safe_format_percent(sht.range('AV13').value)
-        gmv_num_diamond_ratio_offline_ax13 = safe_format_percent(sht.range('AX13').value)
-        gmv_avg_spend_diamond_ratio_offline_az13 = safe_format_percent(sht.range('AZ13').value)
-        user_num_diamond_ratio_online_av19 = safe_format_percent(sht.range('AV18').value)
-        gmv_num_diamond_ratio_online_ax19 = safe_format_percent(sht.range('AX18').value)
-        gmv_avg_spend_diamond_ratio_offline_az19 = safe_format_percent(sht.range('AZ18').value)
+        user_num_diamond_ratio_offline_av13 = safe_format_percent(sht.range(f'AV{offline_row}').value)
+        gmv_num_diamond_ratio_offline_ax13 = safe_format_percent(sht.range(f'AX{offline_row}').value)
+        gmv_avg_spend_diamond_ratio_offline_az13 = safe_format_percent(sht.range(f'AZ{offline_row}').value)
+        user_num_diamond_ratio_online_av19 = safe_format_percent(sht.range(f'AV{online_row}').value)
+        gmv_num_diamond_ratio_online_ax19 = safe_format_percent(sht.range(f'AX{online_row}').value)
+        gmv_avg_spend_diamond_ratio_offline_az19 = safe_format_percent(sht.range(f'AZ{online_row}').value)
 
         # -------------------------- 打印格式化后的值 --------------------------
         print("\n📋 最终输出（完全跟Excel显示一致）：")
@@ -217,8 +234,8 @@ def excel_range_to_image_with_validation(excel_path, sheet_name, output_img):
 
         # ---------- 执行截图（新区域：A1:D20 和 AU1:BH20）----------
         print("\n📸 开始截取图片...")
-        img1 = capture_range(sht, "A1:D19")  # 第一个截图区域
-        img2 = capture_range(sht, "AU1:BH19")  # 第二个截图区域
+        img1 = capture_range(sht, f"A1:D{omni_row}")
+        img2 = capture_range(sht, f"AU1:BH{omni_row}")
 
         # 拼接图片
         new_width = img1.width + img2.width
@@ -249,8 +266,7 @@ def excel_range_to_image_with_validation(excel_path, sheet_name, output_img):
         print(f"\n❌ 错误: {e}")
         import traceback
         traceback.print_exc()
-        # 异常返回默认值，保证返回长度一致
-        return (0, "0%", 0, "0%", "0%", 0, "0%", 0, "0%", "0%", "", "")
+        raise
     finally:
         # 确保Excel进程正确关闭
         if app:

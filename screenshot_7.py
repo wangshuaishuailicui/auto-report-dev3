@@ -9,7 +9,8 @@ import xlwings as xw
 from PIL import ImageGrab, Image
 import time
 import os
-import numpy as np  # 提前导入，避免截图校验时导入报错
+import numpy as np
+import sheet_row_utils
 
 
 def excel_range_to_image_with_validation(excel_path, sheet_name, output_img):
@@ -23,44 +24,47 @@ def excel_range_to_image_with_validation(excel_path, sheet_name, output_img):
         wb = app.books.open(os.path.abspath(excel_path))
         sht = wb.sheets[sheet_name]
         sht.activate()
-        time.sleep(3)  # 确保窗口渲染完成
+        time.sleep(3)
 
-        # -------------------------- 格式化函数 --------------------------
+        layout = sheet_row_utils.find_member_ops_section_rows_xlwings(sht)
+        offline_row = layout["offline_row"]
+        online_row = layout["online_row"]
+        omni_row = layout["omni_row"]
+        print(
+            "耀黑钻分析布局识别成功："
+            f"线下=D{offline_row}, 线上=D{online_row}, 全渠道=D{omni_row}"
+        )
+
         def safe_round_int(val):
-            """将值四舍五入为整数，处理空值/非数字"""
             if val is None:
                 return 0
             try:
                 return round(float(val))
-            except:
+            except (ValueError, TypeError):
                 return 0
 
         def safe_format_percent(val):
-            """将小数格式的百分比还原为Excel显示的百分比字符串（如0.25→25%）"""
             if val is None:
                 return "0%"
             try:
                 num = float(val)
                 return f"{round(num * 100)}%"
-            except:
+            except (ValueError, TypeError):
                 return "0%"
 
-        # -------------------------- 读取指定单元格值并格式化 --------------------------
-        # 整数类型（四舍五入）：BI13、BK13、BM13、BI18、BK18、BM18
-        user_num_gold_offline_bi13 = safe_round_int(sht.range('BI13').value)
-        gmv_num_gold_offline_bk13 = safe_round_int(sht.range('BK13').value)
-        gmv_avg_spend_gold_offline_bm13 = safe_round_int(sht.range('BM13').value)
-        user_num_gold_online_bi19 = safe_round_int(sht.range('BI18').value)
-        gmv_num_gold_online_bk19 = safe_round_int(sht.range('BK18').value)
-        gmv_avg_spend_gold_online_bm19 = safe_round_int(sht.range('BM18').value)
+        user_num_gold_offline_bi13 = safe_round_int(sht.range(f'BI{offline_row}').value)
+        gmv_num_gold_offline_bk13 = safe_round_int(sht.range(f'BK{offline_row}').value)
+        gmv_avg_spend_gold_offline_bm13 = safe_round_int(sht.range(f'BM{offline_row}').value)
+        user_num_gold_online_bi19 = safe_round_int(sht.range(f'BI{online_row}').value)
+        gmv_num_gold_online_bk19 = safe_round_int(sht.range(f'BK{online_row}').value)
+        gmv_avg_spend_gold_online_bm19 = safe_round_int(sht.range(f'BM{online_row}').value)
 
-        # 百分比类型（还原格式）
-        user_num_gold_ratio_offline_bj13 = safe_format_percent(sht.range('BJ13').value)
-        gmv_num_gold_ratio_offline_bl13 = safe_format_percent(sht.range('BL13').value)
-        gmv_avg_spend_gold_ratio_offline_bn13 = safe_format_percent(sht.range('BN13').value)
-        user_num_gold_ratio_online_bj19 = safe_format_percent(sht.range('BJ18').value)
-        gmv_num_gold_ratio_online_bl19 = safe_format_percent(sht.range('BL18').value)
-        gmv_avg_spend_gold_ratio_online_bn19 = safe_format_percent(sht.range('BN18').value)
+        user_num_gold_ratio_offline_bj13 = safe_format_percent(sht.range(f'BJ{offline_row}').value)
+        gmv_num_gold_ratio_offline_bl13 = safe_format_percent(sht.range(f'BL{offline_row}').value)
+        gmv_avg_spend_gold_ratio_offline_bn13 = safe_format_percent(sht.range(f'BN{offline_row}').value)
+        user_num_gold_ratio_online_bj19 = safe_format_percent(sht.range(f'BJ{online_row}').value)
+        gmv_num_gold_ratio_online_bl19 = safe_format_percent(sht.range(f'BL{online_row}').value)
+        gmv_avg_spend_gold_ratio_online_bn19 = safe_format_percent(sht.range(f'BN{online_row}').value)
 
         # -------------------------- 打印格式化后的值 --------------------------
         print("\n📋 最终输出（完全跟Excel显示一致）：")
@@ -137,8 +141,8 @@ def excel_range_to_image_with_validation(excel_path, sheet_name, output_img):
 
         # ---------- 执行截图（新区域：A1:D20 和 BI1:BV20）----------
         print("\n📸 开始截取图片...")
-        img1 = capture_range(sht, "A1:D19")  # 第一个截图区域（A1、A19、D19、D1）
-        img2 = capture_range(sht, "BI1:BV19")  # 第二个截图区域（BI1、BI19、BV19、BV1）
+        img1 = capture_range(sht, f"A1:D{omni_row}")
+        img2 = capture_range(sht, f"BI1:BV{omni_row}")
 
         # 拼接图片
         new_width = img1.width + img2.width
@@ -169,8 +173,7 @@ def excel_range_to_image_with_validation(excel_path, sheet_name, output_img):
         print(f"\n❌ 错误: {e}")
         import traceback
         traceback.print_exc()
-        # 异常返回默认值，保证返回长度一致
-        return (0, "0%", 0, "0%", 0, "0%", 0, "0%", 0, "0%", 0, "0%")
+        raise
     finally:
         # 确保Excel进程正确关闭
         if app:

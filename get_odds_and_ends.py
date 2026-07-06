@@ -14,37 +14,37 @@ def clear_folder(folder_path):
     """
     清空指定文件夹内的所有文件和空文件夹（保留非空文件夹结构）
     :param folder_path: 要清空的文件夹路径
+    :return: 1 成功，2 失败
     """
-    # 安全校验：文件夹不存在则提示并返回
     if not os.path.exists(folder_path):
-        print(f"⚠️  文件夹不存在：{folder_path}")
-        return
+        print(f"⚠️  文件夹不存在，已自动创建：{folder_path}")
+        os.makedirs(folder_path, exist_ok=True)
+        return 1
 
-    # 安全校验：避免误删系统关键路径（可根据需要添加更多禁止路径）
     forbidden_paths = ["/", "C:\\", "D:\\", os.path.expanduser("~")]
     for forbidden in forbidden_paths:
         if folder_path.startswith(forbidden) and folder_path != forbidden:
             print(f"❌ 禁止操作：{folder_path} 属于系统关键路径，避免误删！")
-            return
+            return 2
 
-    # 遍历文件夹内的所有项
+    has_error = False
     for item_name in os.listdir(folder_path):
         item_path = os.path.join(folder_path, item_name)
 
         try:
-            # 如果是文件/快捷方式，直接删除
             if os.path.isfile(item_path) or os.path.islink(item_path):
                 os.remove(item_path)
                 print(f"✅ 删除文件：{item_path}")
-            # 如果是文件夹，递归清空后删除空文件夹（可选：注释则保留子文件夹结构）
             elif os.path.isdir(item_path):
-                # 递归清空子文件夹
-                clear_folder(item_path)
-                # 删除空的子文件夹（如需保留子文件夹结构，注释这行）
+                if clear_folder(item_path) == 2:
+                    has_error = True
                 os.rmdir(item_path)
                 print(f"✅ 删除空文件夹：{item_path}")
         except Exception as e:
+            has_error = True
             print(f"❌ 处理 {item_path} 失败：{str(e)}")
+
+    return 2 if has_error else 1
 
 
 def clear_multiple_folders(folder_list):
@@ -52,16 +52,18 @@ def clear_multiple_folders(folder_list):
     批量清空多个文件夹（直接执行，无确认提示）
     :param folder_list: 文件夹路径列表
     """
-    # 关键修改：删除确认提示逻辑，直接遍历清空
-    # 遍历并清空每个文件夹
-    try :
-        for folder in folder_list:
-            print(f"\n开始清空文件夹：{folder}")
-            clear_folder(folder)
-        print("\n🎉 所有指定文件夹清空操作完成！")
-        return 1
-    except :
+    has_error = False
+    for folder in folder_list:
+        print(f"\n开始清空文件夹：{folder}")
+        if clear_folder(folder) != 1:
+            has_error = True
+
+    if has_error:
+        print("\n⚠️ 部分文件夹清空遇到问题")
         return 2
+
+    print("\n🎉 所有指定文件夹清空操作完成！")
+    return 1
 
 
 

@@ -3,6 +3,7 @@ from PIL import ImageGrab, Image
 import time
 import os
 import list_etl
+import sheet_row_utils
 
 
 def excel_range_to_image_with_validation(excel_path, sheet_name, output_img):
@@ -20,6 +21,17 @@ def excel_range_to_image_with_validation(excel_path, sheet_name, output_img):
         sht.activate()
         # 延长激活延迟，确保窗口渲染完成（从1秒→3秒）
         time.sleep(3)
+
+        layout = sheet_row_utils.find_member_ops_section_rows_xlwings(sht)
+        offline_row = layout["offline_row"]
+        online_row = layout["online_row"]
+        omni_row = layout["omni_row"]
+        offline_compare_rows = layout["offline_compare_rows"]
+        online_compare_rows = layout["online_compare_rows"]
+        print(
+            "耀黑钻分析布局识别成功："
+            f"线下=D{offline_row}, 线上=D{online_row}, 全渠道=D{omni_row}"
+        )
 
         # -------------------------- 格式化函数（保持不变）--------------------------
         def safe_round_int(val):
@@ -81,11 +93,17 @@ def excel_range_to_image_with_validation(excel_path, sheet_name, output_img):
             return unchanged_b_vals, changed_b_vals
 
         # ---------- 执行对比（保持不变）----------
-        print("=== 第一组对比：V3-V12 vs V13 ===")
-        v1_unchanged, v1_changed = compare_v_column(sht, range(3, 13), 13, "V3-V12 vs V13")
+        print(f"=== 第一组对比：V{offline_compare_rows.start}-V{offline_compare_rows.stop - 1} vs V{offline_row} ===")
+        v1_unchanged, v1_changed = compare_v_column(
+            sht, offline_compare_rows, offline_row,
+            f"V{offline_compare_rows.start}-V{offline_compare_rows.stop - 1} vs V{offline_row}"
+        )
 
-        print("\n=== 第二组对比：V14-V17 vs V18 ===")
-        v2_unchanged, v2_changed = compare_v_column(sht, range(14, 18), 18, "V14-V17 vs V18")
+        print(f"\n=== 第二组对比：V{online_compare_rows.start}-V{online_compare_rows.stop - 1} vs V{online_row} ===")
+        v2_unchanged, v2_changed = compare_v_column(
+            sht, online_compare_rows, online_row,
+            f"V{online_compare_rows.start}-V{online_compare_rows.stop - 1} vs V{online_row}"
+        )
 
         region_list_gmv_shine_offline = v1_changed
         region_list_gmv_shine_online = v2_changed
@@ -94,16 +112,16 @@ def excel_range_to_image_with_validation(excel_path, sheet_name, output_img):
         region_list_gmv_shine_online = list_etl.etl_list_to_text(region_list_gmv_shine_online)
 
         # -------------------------- 取值并格式化（保持不变）--------------------------
-        user_num_shine_offline_s13 = safe_round_int(sht.range('S13').value)
-        gmv_num_shine_offline_u13 = safe_round_int(sht.range('U13').value)
-        user_num_shine_online_s19 = safe_round_int(sht.range('S18').value)
-        gmv_num_shine_online_u19 = safe_round_int(sht.range('U18').value)
+        user_num_shine_offline_s13 = safe_round_int(sht.range(f'S{offline_row}').value)
+        gmv_num_shine_offline_u13 = safe_round_int(sht.range(f'U{offline_row}').value)
+        user_num_shine_online_s19 = safe_round_int(sht.range(f'S{online_row}').value)
+        gmv_num_shine_online_u19 = safe_round_int(sht.range(f'U{online_row}').value)
 
-        user_num_shine_ratio_offline_t13 = safe_format_percent(sht.range('T13').value)
-        gmv_num_shine_ratio_offline_v13 = safe_format_percent(sht.range('V13').value)
-        gmv_avg_speed_shine_ratio_offline_x13 = safe_format_percent(sht.range('X13').value)
-        user_num_shine_ratio_online_t19 = safe_format_percent(sht.range('T18').value)
-        gmv_num_shine_ratio_online_v19 = safe_format_percent(sht.range('V18').value)
+        user_num_shine_ratio_offline_t13 = safe_format_percent(sht.range(f'T{offline_row}').value)
+        gmv_num_shine_ratio_offline_v13 = safe_format_percent(sht.range(f'V{offline_row}').value)
+        gmv_avg_speed_shine_ratio_offline_x13 = safe_format_percent(sht.range(f'X{offline_row}').value)
+        user_num_shine_ratio_online_t19 = safe_format_percent(sht.range(f'T{online_row}').value)
+        gmv_num_shine_ratio_online_v19 = safe_format_percent(sht.range(f'V{online_row}').value)
 
         # -------------------------- 打印（保持不变）--------------------------
         print("\n📋 最终输出（完全跟Excel显示一致）：")
@@ -188,8 +206,8 @@ def excel_range_to_image_with_validation(excel_path, sheet_name, output_img):
         # ---------- 执行截图与拼接（优化）----------
         print("\n📸 开始截取图片...")
         # 移除错误的Activate()，仅保留原生激活
-        img1 = capture_range(sht, "A1:D19")
-        img2 = capture_range(sht, "S1:AF19")
+        img1 = capture_range(sht, f"A1:D{omni_row}")
+        img2 = capture_range(sht, f"S1:AF{omni_row}")
 
         # 优化拼接逻辑，确保背景为白色
         new_width = img1.width + img2.width
@@ -215,8 +233,7 @@ def excel_range_to_image_with_validation(excel_path, sheet_name, output_img):
         print(f"\n❌ 错误: {e}")
         import traceback
         traceback.print_exc()
-        # 异常返回值匹配返回长度，避免报错
-        return (0, "0%", 0, "0%", "0%", 0, "0%", 0, "0%", "", "")
+        raise
     finally:
         # 确保Excel进程正确关闭
         if app:

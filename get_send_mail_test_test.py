@@ -26,9 +26,10 @@ year_month_day = today.strftime("%Y-%m-%d")
 year = today.strftime("%Y")
 month = today.strftime("%m")
 day = today.strftime("%d")
-day_1 = str(int(day)-1)
 yesterday = today - datetime.timedelta(days=1)
 year_month_day_1 = yesterday.strftime("%Y-%m-%d")
+day_1 = str(yesterday.day)
+month_mtd = str(yesterday.month)
 
 def load_email_list(excel_path="email_list.xlsx"):
     """读取Excel，返回 (收件人列表, 抄送列表)"""
@@ -149,7 +150,7 @@ def generate_part1_html(data):
         normal_text_hi=part1_format_normal_text("Hi Sandra & Sharon,"),
         normal_text_summary=part1_format_normal_text(f"截至{year_month_day_1}的运营周报数据请参考附件，主要信息点概括如下:"),
         normal_text_1=part1_format_text_bold("一．整体表现"),
-        normal_text_content=part1_format_normal_text(f"1. MTD截至{month}.{day_1}，线下TTL销售达到"),
+        normal_text_content=part1_format_normal_text(f"1. MTD截至{month_mtd}.{day_1}，线下TTL销售达到"),
         gmv_num_total_offline_e14=part1_format_num_with_thousand_bold(d['gmv_num_total_offline_e14']),
         gmv_num_total_ratio_offline_f14=part1_format_percent_with_color_bold(d['gmv_num_total_ratio_offline_f14']),
         gmv_num_member_offline_g14=part1_format_num_with_thousand_bold(d['gmv_num_member_offline_g14']),
