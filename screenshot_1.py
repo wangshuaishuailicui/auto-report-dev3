@@ -8,26 +8,20 @@ import pandas as pd
 # -*- coding: utf-8 -*-
 import pandas as pd
 import xlwings as xw
-from PIL import ImageGrab, Image
 import time
 import os
-import numpy as np
 import list_etl
 import sheet_row_utils
+import screenshot_utils
 
 
 def excel_range_to_image_with_validation(excel_path, sheet_name, output_img):
     app = None
     wb = None
     try:
-        # ---------- Excel启动配置（兼容Mac/Windows） ----------
-        app = xw.App(visible=True, add_book=False)
-        app.display_alerts = False
-        app.screen_updating = True
-        wb = app.books.open(os.path.abspath(excel_path))
-        sht = wb.sheets[sheet_name]
-        sht.activate()
-        time.sleep(3)  # 确保窗口渲染完成
+        app = screenshot_utils.create_excel_app(visible=True)
+        wb = screenshot_utils.open_workbook(app, excel_path)
+        sht = screenshot_utils.prepare_sheet(wb, sheet_name)
 
         layout = sheet_row_utils.find_member_ops_section_rows_xlwings(sht)
         offline_row = layout["offline_row"]
@@ -165,76 +159,9 @@ def excel_range_to_image_with_validation(excel_path, sheet_name, output_img):
         print(f"\nregion_list_gmv_total_offline: {region_list_gmv_total_offline}")
         print(f"region_list_gmv_total_online : {region_list_gmv_total_online}")
 
-        # -------------------------- 截图逻辑（适配A1:N21区域）--------------------------
-        def capture_range(sht, range_addr):
-            """优化后的截图函数，解决黑屏问题，兼容Mac/Windows"""
-            sht.activate()
-            time.sleep(2)
-
-            target_range = sht.range(range_addr)
-            target_range.select()
-            time.sleep(3)
-
-            # 调整窗口缩放（保证截图完整）
-            try:
-                window = sht.api.Parent.Windows[0]
-                current_zoom = window.Zoom
-                window.Zoom = 100
-                time.sleep(1)
-            except Exception as e:
-                print(f"缩放调整提示：{e}（不影响截图）")
-                current_zoom = 100
-
-            # 复制图片到剪贴板
-            try:
-                target_range.copy_picture(
-                    appearance='screen',
-                    format='picture',
-                    link=False
-                )
-            except:
-                target_range.copy_picture(appearance='screen', format='bitmap')
-            time.sleep(5)
-
-            # 恢复缩放
-            try:
-                sht.api.Parent.Windows[0].Zoom = current_zoom
-            except:
-                pass
-
-            # 抓取并校验图片
-            img = ImageGrab.grabclipboard()
-            if img is None:
-                raise RuntimeError(f"截取 {range_addr} 区域失败，剪贴板无图片")
-
-            # 修复黑屏/透明问题
-            if img.mode != 'RGB':
-                if img.mode == 'RGBA':
-                    bg = Image.new('RGB', img.size, (255, 255, 255))
-                    bg.paste(img, mask=img.split()[3])
-                    img = bg
-                else:
-                    img = img.convert('RGB')
-
-            # 校验是否全黑
-            img_np = np.array(img)
-            if np.all(img_np == 0):
-                raise RuntimeError(f"截取 {range_addr} 区域为全黑图片，请确保Excel窗口未被遮挡")
-
-            return img
-
-        # ---------- 执行截图（A1:N21 区域，即A1、A21、N21、N1围成的区域）----------
         print("\n📸 开始截取图片...")
-        img = capture_range(sht, f"A1:N{omni_row}")
-
-        # 保存截图
-        img.save(
-            output_img,
-            format='PNG',
-            quality=95,
-            dpi=(150, 150),
-            optimize=True
-        )
+        img = screenshot_utils.capture_range(sht, f"A1:N{omni_row}")
+        screenshot_utils.save_screenshot(img, output_img)
         print(f"\n✅ 截图已保存: {output_img}")
 
         # 返回所有需要的结果
@@ -252,17 +179,7 @@ def excel_range_to_image_with_validation(excel_path, sheet_name, output_img):
         traceback.print_exc()
         raise
     finally:
-        # 确保Excel进程正确关闭
-        if app:
-            app.display_alerts = True
-            app.screen_updating = True
-        if wb:
-            wb.close()
-        if app:
-            try:
-                app.quit()
-            except:
-                pass
+        screenshot_utils.close_excel(app, wb)
 
 def screenshot_value_1(excel_file_path, sheet_name, screenshot_putout):
     """封装调用函数，保持原有接口"""

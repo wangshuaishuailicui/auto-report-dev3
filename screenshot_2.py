@@ -1,24 +1,18 @@
 import xlwings as xw
-from PIL import ImageGrab, Image
 import time
 import os
-# 注意：确保list_etl模块存在且etl_list_to_text函数可用
 import list_etl
 import sheet_row_utils
+import screenshot_utils
 
 
 def excel_range_to_image_with_validation(excel_path, sheet_name, output_img):
     app = None
     wb = None
     try:
-        # ---------- Mac系统下Excel启动配置 ----------
-        app = xw.App(visible=True, add_book=False)
-        app.display_alerts = False
-        app.screen_updating = True
-        wb = app.books.open(os.path.abspath(excel_path))
-        sht = wb.sheets[sheet_name]
-        sht.activate()
-        time.sleep(1)
+        app = screenshot_utils.create_excel_app(visible=True)
+        wb = screenshot_utils.open_workbook(app, excel_path)
+        sht = screenshot_utils.prepare_sheet(wb, sheet_name, wait_seconds=1)
 
         layout = sheet_row_utils.find_member_ops_section_rows_xlwings(sht)
         offline_row = layout["offline_row"]
@@ -234,55 +228,11 @@ def excel_range_to_image_with_validation(excel_path, sheet_name, output_img):
         print(f"   user_old_online_ac19: {user_old_online_ac19}")
         print(f"   user_old_online_ratio_ad19: {user_old_online_ratio_ad19}")
 
-        # ---------- 截图逻辑（保持稳定） ----------
-        def capture_range(sht, range_addr):
-            sht.activate()
-            target_range = sht.range(range_addr)
-            target_range.select()
-            time.sleep(1.5)
-
-            try:
-                window = sht.api.Parent.Windows[0]
-                current_zoom = window.Zoom
-                window.Zoom = 100
-                time.sleep(1)
-            except Exception as e:
-                print(f"缩放调整提示：{e}（不影响截图）")
-                current_zoom = 100
-
-            target_range.copy_picture(appearance='screen', format='bitmap')
-            time.sleep(3)
-
-            try:
-                sht.api.Parent.Windows[0].Zoom = current_zoom
-            except:
-                pass
-
-            img = ImageGrab.grabclipboard()
-            if img is None:
-                raise RuntimeError(f"截取 {range_addr} 区域失败，剪贴板无图片")
-
-            if img.mode in ('RGBA', 'P'):
-                bg = Image.new('RGB', img.size, (255, 255, 255))
-                if img.mode == 'RGBA':
-                    bg.paste(img, mask=img.split()[3])
-                else:
-                    bg.paste(img)
-                img = bg
-            return img
-
-        # ---------- 执行截图与拼接 ----------
         print("\n📸 开始截取图片...")
-        img1 = capture_range(sht, f"A1:D{omni_row}")
-        img2 = capture_range(sht, f"O1:AL{omni_row}")
-
-        new_width = img1.width + img2.width
-        new_height = max(img1.height, img2.height)
-        combined_img = Image.new('RGB', (new_width, new_height), (255, 255, 255))
-        combined_img.paste(img1, (0, 0))
-        combined_img.paste(img2, (img1.width, 0))
-
-        combined_img.save(output_img, quality=95, dpi=(150, 150))
+        img1 = screenshot_utils.capture_range(sht, f"A1:D{omni_row}")
+        img2 = screenshot_utils.capture_range(sht, f"O1:AL{omni_row}")
+        combined_img = screenshot_utils.combine_images_horizontally(img1, img2)
+        screenshot_utils.save_screenshot(combined_img, output_img)
         print(f"✅ 拼接后的截图已保存至: {output_img}")
 
         # 处理标红列表（调用etl函数）
@@ -317,19 +267,7 @@ def excel_range_to_image_with_validation(excel_path, sheet_name, output_img):
         traceback.print_exc()
         raise
     finally:
-        # 确保Excel进程正确关闭
-        if wb:
-            try:
-                wb.close()
-            except:
-                pass
-        if app:
-            try:
-                app.display_alerts = True
-                app.screen_updating = True
-                app.quit()
-            except:
-                pass
+        screenshot_utils.close_excel(app, wb)
 
 
 def screenshot_value_2(excel_file_path, sheet_name, screenshot_putout):

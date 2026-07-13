@@ -290,8 +290,10 @@ def data_analyse():
                 'gmv_avg_speed_shine_ratio_offline_x13': gmv_avg_speed_shine_ratio_offline_x13,
                 'region_list_gmv_shine_offline': region_list_gmv_shine_offline,
                 'user_num_shine_online_s19': user_num_shine_online_s19,
+                'user_num_shine_ratio_online_t19': user_num_shine_ratio_online_t19,
                 'gmv_num_shine_online_u19': gmv_num_shine_online_u19,
                 'gmv_num_shine_ratio_online_v19': gmv_num_shine_ratio_online_v19,
+                'region_list_gmv_shine_online': region_list_gmv_shine_online,
                 'image_path': screenshot_putout_4
             },
             'part5': {
@@ -335,6 +337,7 @@ def data_analyse():
                 'user_num_gold_ratio_online_bj19': user_num_gold_ratio_online_bj19,
                 'gmv_num_gold_online_bk19': gmv_num_gold_online_bk19,
                 'gmv_num_gold_ratio_online_bl19': gmv_num_gold_ratio_online_bl19,
+                'gmv_avg_spend_gold_online_bm19': gmv_avg_spend_gold_online_bm19,
                 'gmv_avg_spend_gold_ratio_online_bn19': gmv_avg_spend_gold_ratio_online_bn19,
                 'image_path': screenshot_putout_7
             }

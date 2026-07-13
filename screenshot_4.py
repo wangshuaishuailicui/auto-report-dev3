@@ -1,26 +1,18 @@
 import xlwings as xw
-from PIL import ImageGrab, Image
 import time
 import os
 import list_etl
 import sheet_row_utils
+import screenshot_utils
 
 
 def excel_range_to_image_with_validation(excel_path, sheet_name, output_img):
     app = None
     wb = None
     try:
-        # ---------- Mac系统下Excel启动配置（修复激活错误）----------
-        app = xw.App(visible=True, add_book=False)
-        app.display_alerts = False
-        app.screen_updating = True
-        # 移除错误的Activate()调用，改用xlwings原生激活方式
-        wb = app.books.open(os.path.abspath(excel_path))
-        sht = wb.sheets[sheet_name]
-        # Mac兼容的工作表激活（小写activate）
-        sht.activate()
-        # 延长激活延迟，确保窗口渲染完成（从1秒→3秒）
-        time.sleep(3)
+        app = screenshot_utils.create_excel_app(visible=True)
+        wb = screenshot_utils.open_workbook(app, excel_path)
+        sht = screenshot_utils.prepare_sheet(wb, sheet_name)
 
         layout = sheet_row_utils.find_member_ops_section_rows_xlwings(sht)
         offline_row = layout["offline_row"]
@@ -138,92 +130,11 @@ def excel_range_to_image_with_validation(excel_path, sheet_name, output_img):
         print(f"\nregion_list_gmv_shine_offline: {region_list_gmv_shine_offline}")
         print(f"region_list_gmv_shine_online : {region_list_gmv_shine_online}")
 
-        # -------------------------- 截图逻辑（修复激活错误+保留优化）--------------------------
-        def capture_range(sht, range_addr):
-            """优化后的截图函数，解决黑屏+修复Mac激活错误"""
-            # 1. Mac兼容的工作表激活（移除错误的Activate()）
-            sht.activate()
-            time.sleep(2)  # 延长选中前延迟
-
-            # 2. 选中目标区域
-            target_range = sht.range(range_addr)
-            target_range.select()
-            time.sleep(3)  # 进一步延长选中延迟，确保区域渲染
-
-            # 3. 调整窗口缩放（适配Mac）
-            try:
-                window = sht.api.Parent.Windows[0]
-                current_zoom = window.Zoom
-                window.Zoom = 100
-                time.sleep(1)
-            except Exception as e:
-                print(f"缩放调整提示：{e}（不影响截图）")
-                current_zoom = 100
-
-            # 4. 优化copy_picture参数（适配Mac系统）
-            try:
-                # Mac系统下使用xlwings兼容的参数
-                target_range.copy_picture(
-                    appearance='screen',
-                    format='picture',  # 替换bitmap为picture，提升Mac兼容性
-                    link=False
-                )
-            except:
-                # 兼容回退方案
-                target_range.copy_picture(appearance='screen', format='bitmap')
-            time.sleep(5)  # 进一步延长复制延迟，确保图片写入剪贴板
-
-            # 5. 恢复缩放
-            try:
-                sht.api.Parent.Windows[0].Zoom = current_zoom
-            except:
-                pass
-
-            # 6. 抓取图片并校验（核心修复黑屏）
-            img = ImageGrab.grabclipboard()
-            if img is None:
-                raise RuntimeError(f"截取 {range_addr} 区域失败，剪贴板无图片")
-
-            # 7. 强制转换为RGB格式，修复黑屏/透明问题
-            if img.mode != 'RGB':
-                if img.mode == 'RGBA':
-                    # 处理透明背景为白色
-                    bg = Image.new('RGB', img.size, (255, 255, 255))
-                    bg.paste(img, mask=img.split()[3])
-                    img = bg
-                else:
-                    # 其他模式直接转换为RGB
-                    img = img.convert('RGB')
-
-            # 8. 校验图片是否全黑（应急处理）
-            import numpy as np
-            img_np = np.array(img)
-            if np.all(img_np == 0):
-                raise RuntimeError(f"截取 {range_addr} 区域为全黑图片，请确保Excel窗口未被遮挡")
-
-            return img
-
-        # ---------- 执行截图与拼接（优化）----------
         print("\n📸 开始截取图片...")
-        # 移除错误的Activate()，仅保留原生激活
-        img1 = capture_range(sht, f"A1:D{omni_row}")
-        img2 = capture_range(sht, f"S1:AF{omni_row}")
-
-        # 优化拼接逻辑，确保背景为白色
-        new_width = img1.width + img2.width
-        new_height = max(img1.height, img2.height)
-        combined_img = Image.new('RGB', (new_width, new_height), color=(255, 255, 255))
-        combined_img.paste(img1, (0, 0))
-        combined_img.paste(img2, (img1.width, 0))
-
-        # 保存时增加参数，确保画质和格式
-        combined_img.save(
-            output_img,
-            format='PNG',
-            quality=95,
-            dpi=(150, 150),
-            optimize=True
-        )
+        img1 = screenshot_utils.capture_range(sht, f"A1:D{omni_row}")
+        img2 = screenshot_utils.capture_range(sht, f"S1:AF{omni_row}")
+        combined_img = screenshot_utils.combine_images_horizontally(img1, img2)
+        screenshot_utils.save_screenshot(combined_img, output_img)
         print(f"\n✅ 截图已保存: {output_img}")
 
         return user_num_shine_offline_s13, user_num_shine_ratio_offline_t13,gmv_num_shine_offline_u13, gmv_num_shine_ratio_offline_v13,gmv_avg_speed_shine_ratio_offline_x13, user_num_shine_online_s19,user_num_shine_ratio_online_t19, gmv_num_shine_online_u19,gmv_num_shine_ratio_online_v19, region_list_gmv_shine_offline,region_list_gmv_shine_online
@@ -235,17 +146,7 @@ def excel_range_to_image_with_validation(excel_path, sheet_name, output_img):
         traceback.print_exc()
         raise
     finally:
-        # 确保Excel进程正确关闭
-        if app:
-            app.display_alerts = True
-            app.screen_updating = True
-        if wb:
-            wb.close()
-        if app:
-            try:
-                app.quit()
-            except:
-                pass
+        screenshot_utils.close_excel(app, wb)
 
 
 def screenshot_value_4(excel_file_path, sheet_name, screenshot_putout):

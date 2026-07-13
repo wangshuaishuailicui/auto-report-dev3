@@ -6,11 +6,11 @@ wss
 """
 import pandas as pd
 import xlwings as xw
-from PIL import ImageGrab
 import time
 import os
 import list_etl
 import sheet_row_utils
+import screenshot_utils
 
 
 def get_all_analysis_data(excel_path, sheet_name):
@@ -23,10 +23,9 @@ def get_all_analysis_data(excel_path, sheet_name):
     app = None
     wb = None
     try:
-        # 初始化Excel应用（可见模式，便于调试）
-        app = xw.App(visible=True)
-        wb = app.books.open(os.path.abspath(excel_path))
-        sht = wb.sheets[sheet_name]
+        app = screenshot_utils.create_excel_app(visible=True)
+        wb = screenshot_utils.open_workbook(app, excel_path)
+        sht = screenshot_utils.prepare_sheet(wb, sheet_name)
 
         layout = sheet_row_utils.find_member_ops_section_rows_xlwings(sht)
         offline_row = layout["offline_row"]
@@ -164,44 +163,15 @@ def get_all_analysis_data(excel_path, sheet_name):
         }
 
     except Exception as e:
-        # 异常时强制关闭Excel进程，避免残留
-        if wb:
-            wb.close()
-        if app:
-            app.quit()
-        raise e  # 抛出异常到main函数统一处理
+        screenshot_utils.close_excel(app, wb)
+        raise e
 
 
 def capture_excel_area(sht, app, output_img, capture_range="A1:R19"):
-    """
-    截图函数：对Excel指定区域截图（提升清晰度）
-    :param sht: 工作表对象
-    :param app: Excel应用对象
-    :param output_img: 截图保存路径
-    :param capture_range: 截图区域（默认A1:R19）
-    """
-    try:
-        # 临时放大缩放比例（200%）提升截图清晰度
-        original_zoom = sht.api.Parent.Windows(1).Zoom
-        sht.api.Parent.Windows(1).Zoom = 200
-    except AttributeError:
-        original_zoom = 100  # 不支持缩放时用默认值
-
-    # 复制区域为图片（打印机格式，保持原样式）
-    sht.range(capture_range).copy_picture(appearance='printer', format='picture')
-    time.sleep(0.5)  # 等待剪贴板加载完成
-
-    # 恢复原始缩放比例
-    try:
-        sht.api.Parent.Windows(1).Zoom = original_zoom
-    except:
-        pass
-
-    # 从剪贴板获取图片并保存
-    img = ImageGrab.grabclipboard()
-    if img is None:
-        raise RuntimeError("截图失败：剪贴板无图片数据")
-    img.save(output_img)
+    """截图函数：对 Excel 指定区域截图（兼容 Mac/Windows）。"""
+    print("\n📸 开始截取图片...")
+    img = screenshot_utils.capture_range(sht, capture_range)
+    screenshot_utils.save_screenshot(img, output_img)
     print(f"\n📸 截图已保存至：{os.path.abspath(output_img)}")
 
 
@@ -274,11 +244,10 @@ def screenshot_value_3(excel_file_path, sheet_name, screenshot_putout):
         print(f"\n❌ 执行出错：{str(e)}")
         raise
     finally:
-        # 最终确保Excel进程关闭（无论成功/失败）
-        if analysis_result.get("wb"):
-            analysis_result["wb"].close()
-        if analysis_result.get("app"):
-            analysis_result["app"].quit()
+        screenshot_utils.close_excel(
+            analysis_result.get("app"),
+            analysis_result.get("wb"),
+        )
 
 
 if __name__ == "__main__":
