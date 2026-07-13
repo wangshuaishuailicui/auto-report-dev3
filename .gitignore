@@ -27,3 +27,12 @@ screenshot/*
 
 # Release artifacts
 release/
+
+# Local packaging artifacts
+自动化报表_Windows打包/
+自动化报表_Windows打包.zip
+release_download/
+release_extract/
+自动化报表_业务发布包/
+自动化报表_业务发布包 2/
+自动化报表_业务发布包.zip
